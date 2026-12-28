@@ -8,12 +8,12 @@ on:
       runner:
         description: 'macOS runner label'
         required: false
-        default: 'macos-15-intel'
+        default: 'macos-15'
 
 jobs:
   build-ios16:
     name: Build iOS 16 IPAs (JLPiHome & SDKTestHelper)
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
