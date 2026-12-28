@@ -4,24 +4,35 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner label'
+        required: false
+        default: 'macos-15-intel'
 
 jobs:
-  build-jlpihome:
-    name: Build JLPiHome (iOS 16+)
-    runs-on: macos-latest
+  build-ios16:
+    name: Build iOS 16 IPAs (JLPiHome & SDKTestHelper)
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
+      - name: Show environment & Xcode version
         run: |
+          uname -m
           xcodebuild -version
           ls -d /Applications/Xcode*.app || true
+          file code/JieLi_Home_Demo/Pods/R.swift/rswift || true
 
-      - name: Prepare R.swift executable
-        run: chmod +x code/JieLi_Home_Demo/Pods/R.swift/rswift
+      - name: Prepare R.swift binaries
+        run: |
+          chmod +x code/JieLi_Home_Demo/Pods/R.swift/rswift
+          chmod +x code/SDKTestHelper/Pods/R.swift/rswift
 
-      - name: Build JLPiHome Release (iphoneos, no codesign)
+      - name: Build JLPiHome Release (iOS 15+ / iOS 16)
+        id: jlpihome
+        continue-on-error: true
         run: |
           xcodebuild \
             -workspace code/JieLi_Home_Demo/JLPiHome.xcworkspace \
@@ -38,10 +49,8 @@ jobs:
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
             build
 
-      - name: Package Unsigned IPA
-        run: |
           APP_PATH=$(find build_jlpihome/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          echo "Found app: $APP_PATH"
+          echo "Found JLPiHome app: $APP_PATH"
           plutil -p "$APP_PATH/Info.plist" | grep -E "CFBundleIdentifier|MinimumOSVersion|CFBundleShortVersionString" || true
           mkdir -p Payload dist
           cp -R "$APP_PATH" Payload/
@@ -49,26 +58,9 @@ jobs:
           rm -rf Payload
           ls -lh dist/
 
-      - name: Upload JLPiHome IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: JLPiHome-iOS16-IPA
-          path: dist/JLPiHome-iOS16-unsigned.ipa
-
-  build-sdktesthelper:
-    name: Build SDKTestHelper (iOS 16+)
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Prepare R.swift executable
-        run: chmod +x code/SDKTestHelper/Pods/R.swift/rswift
-
-      - name: Build SDKTestHelper Release (iphoneos, no codesign)
+      - name: Build SDKTestHelper Release (iOS 15+ / iOS 16)
+        id: sdktesthelper
+        continue-on-error: true
         run: |
           xcodebuild \
             -workspace code/SDKTestHelper/SDKTestHelper.xcworkspace \
@@ -85,10 +77,8 @@ jobs:
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
             build
 
-      - name: Package Unsigned IPA
-        run: |
           APP_PATH=$(find build_sdktesthelper/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          echo "Found app: $APP_PATH"
+          echo "Found SDKTestHelper app: $APP_PATH"
           plutil -p "$APP_PATH/Info.plist" | grep -E "CFBundleIdentifier|MinimumOSVersion|CFBundleShortVersionString" || true
           mkdir -p Payload dist
           cp -R "$APP_PATH" Payload/
@@ -96,8 +86,17 @@ jobs:
           rm -rf Payload
           ls -lh dist/
 
-      - name: Upload SDKTestHelper IPA
+      - name: Upload built IPAs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SDKTestHelper-iOS16-IPA
-          path: dist/SDKTestHelper-iOS16-unsigned.ipa
+          name: iOS16-Unsigned-IPAs
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Fail if any target failed
+        if: steps.jlpihome.outcome == 'failure' || steps.sdktesthelper.outcome == 'failure'
+        run: |
+          echo "JLPiHome outcome: ${{ steps.jlpihome.outcome }}"
+          echo "SDKTestHelper outcome: ${{ steps.sdktesthelper.outcome }}"
+          exit 1
