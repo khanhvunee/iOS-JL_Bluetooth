@@ -1,0 +1,103 @@
+name: Build iOS 16 IPA (Unsigned)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-jlpihome:
+    name: Build JLPiHome (iOS 16+)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app || true
+
+      - name: Prepare R.swift executable
+        run: chmod +x code/JieLi_Home_Demo/Pods/R.swift/rswift
+
+      - name: Build JLPiHome Release (iphoneos, no codesign)
+        run: |
+          xcodebuild \
+            -workspace code/JieLi_Home_Demo/JLPiHome.xcworkspace \
+            -scheme JLPiHome \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build_jlpihome \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          APP_PATH=$(find build_jlpihome/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Found app: $APP_PATH"
+          plutil -p "$APP_PATH/Info.plist" | grep -E "CFBundleIdentifier|MinimumOSVersion|CFBundleShortVersionString" || true
+          mkdir -p Payload dist
+          cp -R "$APP_PATH" Payload/
+          zip -r -q dist/JLPiHome-iOS16-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh dist/
+
+      - name: Upload JLPiHome IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JLPiHome-iOS16-IPA
+          path: dist/JLPiHome-iOS16-unsigned.ipa
+
+  build-sdktesthelper:
+    name: Build SDKTestHelper (iOS 16+)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Prepare R.swift executable
+        run: chmod +x code/SDKTestHelper/Pods/R.swift/rswift
+
+      - name: Build SDKTestHelper Release (iphoneos, no codesign)
+        run: |
+          xcodebuild \
+            -workspace code/SDKTestHelper/SDKTestHelper.xcworkspace \
+            -scheme SDKTestHelper \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build_sdktesthelper \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
+            build
+
+      - name: Package Unsigned IPA
+        run: |
+          APP_PATH=$(find build_sdktesthelper/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Found app: $APP_PATH"
+          plutil -p "$APP_PATH/Info.plist" | grep -E "CFBundleIdentifier|MinimumOSVersion|CFBundleShortVersionString" || true
+          mkdir -p Payload dist
+          cp -R "$APP_PATH" Payload/
+          zip -r -q dist/SDKTestHelper-iOS16-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh dist/
+
+      - name: Upload SDKTestHelper IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SDKTestHelper-iOS16-IPA
+          path: dist/SDKTestHelper-iOS16-unsigned.ipa
